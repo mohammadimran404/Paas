@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>S Y S T E M . B R E A C H</title>
+    <style>
+        :root {
+            --green: #00FF41;
+            --cyan: #00F3FF;
+            --bg: #000000;
+            --glass-bg: rgba(0, 255, 65, 0.05);
+            --glass-border: rgba(0, 255, 65, 0.2);
+            --danger: #FF003C;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none; /* Disable text selection */
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--green);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Scanlines & Matrix BG */
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        .scanlines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* Hardware Mockup - Camera PIP */
+        #camera-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 100px;
+            height: 150px;
+            border: 1px solid var(--cyan);
+            z-index: 20;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            box-shadow: 0 0 10px var(--cyan);
+        }
+        
+        #camera-feed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            filter: grayscale(100%) contrast(150%) brightness(0.8);
+        }
+
+        /* Glassmorphism UI Panel */
+        .glass-panel {
+            position: relative;
+            z-index: 20;
+            width: 90%;
+            max-width: 450px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--glass-border);
+            border-radius: 5px;
+            padding: 30px;
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        /* Typography & Elements */
+        h1, h2, h3 { text-transform: uppercase; letter-spacing: 2px; margin-bottom: 15px; }
+        .cyan-text { color: var(--cyan); }
+        .danger-text { color: var(--danger); }
+        p { font-size: 0.9rem; line-height: 1.5; margin-bottom: 15px; }
+        
+        input {
+            width: 100%;
+            background: rgba(0,0,0,0.5);
+            border: 1px solid var(--green);
+            color: var(--green);
+            padding: 10px;
+            margin-bottom: 20px;
+            font-size: 1rem;
+            outline: none;
+        }
+        
+        input:focus { border-color: var(--cyan); box-shadow: 0 0 5px var(--cyan); }
+
+        button {
+            width: 100%;
+            background: transparent;
+            border: 1px solid var(--green);
+            color: var(--green);
+            padding: 12px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: 0.2s;
+        }
+
+        button:hover, button:active {
+            background: var(--green);
+            color: #000;
+            box-shadow: 0 0 15px var(--green);
+        }
+
+        /* Utilities & Animations */
+        .hidden { display: none !important; }
+        .timer-display { float: right; color: var(--danger); font-weight: bold; }
+        
+        /* Progress Bar */
+        .progress-container { width: 100%; height: 5px; background: #111; margin-bottom: 20px; }
+        .progress-bar { height: 100%; width: 0%; background: var(--cyan); transition: width 0.5s; }
+
+        /* Security Blur Overlay */
+        #anti-capture-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--danger);
+            font-size: 2rem;
+            text-align: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.1s;
+        }
+        #anti-capture-overlay.active { opacity: 1; pointer-events: all; }
+
+        /* Lock Screen */
+        #lock-screen {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #000; z-index: 10000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: var(--danger);
+        }
+
+        /* Glitch & Shake */
+        .shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        .glitch { animation: glitch-anim 0.2s linear infinite; }
+        @keyframes glitch-anim {
+            0% { transform: translate(0) }
+            20% { transform: translate(-3px, 3px) }
+            40% { transform: translate(-3px, -3px) }
+            60% { transform: translate(3px, 3px) }
+            80% { transform: translate(3px, -3px) }
+            100% { transform: translate(0) }
+        }
+
+        .typing { overflow: hidden; white-space: nowrap; border-right: 2px solid var(--green); animation: typing 2s steps(40, end), blink-caret .75s step-end infinite; }
+        @keyframes typing { from { width: 0 } to { width: 100% } }
+        @keyframes blink-caret { from, to { border-color: transparent } 50% { border-color: var(--green); } }
+
+        .final-pass { font-size: 1.5rem; color: #fff; background: #111; padding: 15px; text-align: center; letter-spacing: 1px; border: 1px solid var(--cyan); box-shadow: 0 0 20px var(--cyan); }
+    </style>
+</head>
+<body>
+
+    <canvas id="matrixCanvas"></canvas>
+    <div class="scanlines"></div>
+
+    <div id="anti-capture-overlay">SECURITY PROTOCOL ACTIVE<br>SCREEN CAPTURE BLOCKED</div>
+    
+    <div id="lock-screen" class="hidden">
+        <h1>SYSTEM LOCKED</h1>
+        <p>MAXIMUM ATTEMPTS EXCEEDED</p>
+        <h2><span id="lock-timer">300</span>s</h2>
+    </div>
+
+    <div id="camera-container">
+        <video id="camera-feed" autoplay playsinline muted></video>
+    </div>
+
+    <div class="glass-panel" id="main-panel">
+        
+        <div id="screen-start" class="screen">
+            <h3>Terminal Access</h3>
+            <p class="cyan-text">Incoming IP: <span id="fake-ip"></span> [SPOOFED]</p>
+            <p>Encryption Strength: 98.7%</p>
+            <p>> Enter Target Identifier (Email):</p>
+            <input type="email" id="target-email" placeholder="target@domain.com" autocomplete="off">
+            <button onclick="initializeScan()">Initialize Scan</button>
+        </div>
+
+        <div id="screen-stage1" class="screen hidden">
+            <h3 class="cyan-text">Stage 1: Access Scan <span class="timer-display">30</span></h3>
+            <div class="progress-container"><div class="progress-bar" id="pb1"></div></div>
+            <p class="typing">> Analyzing target vector...</p>
+            <p>> Input decryption sequence:</p>
+            <input type="text" id="input-s1" placeholder="Enter Code" autocomplete="off">
+            <button onclick="verifyStage1()">Bypass Layer</button>
+        </div>
+
+        <div id="screen-stage2" class="screen hidden">
+            <h3 class="cyan-text">Stage 2: Security Layer <span class="timer-display">30</span></h3>
+            <div class="progress-container"><div class="progress-bar" id="pb2"></div></div>
+            <p style="font-size:0.7rem; word-break: break-all; color:#555;">0xFA4B 0x99C2 0x11A0 0xBC3D ... [ENCRYPTED]</p>
+            <p>> Reverse handshake required:</p>
+            <input type="text" id="input-s2" placeholder="Enter Counter-Code" autocomplete="off">
+            <button onclick="verifyStage2()">Inject Payload</button>
+        </div>
+
+        <div id="screen-stage3" class="screen hidden">
+            <h3 class="cyan-text">Stage 3: Deep Recovery <span class="timer-display">30</span></h3>
+            <p>> Matrix alignment sequence critical.</p>
+            <p>> Finalize override protocols.</p>
+            <button onclick="verifyStage3()" style="margin-top: 20px;">Execute Final Override</button>
+        </div>
+
+        <div id="screen-success" class="screen hidden">
+            <h2 style="color: var(--cyan); text-align: center;" class="glitch">ACCESS GRANTED</h2>
+            <p style="text-align: center;">Target Payload Extracted:</p>
+            <div class="final-pass" id="final-password"></div>
+            <p class="danger-text" style="text-align: center; margin-top: 20px; animation: blink-caret 1s infinite;">> Auto-wiping in <span id="wipe-timer">10</span>s...</p>
+        </div>
+
+    </div>
+
+<script>
+    // --- SECURITY & CONSTRAINTS ---
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    history.pushState(null, null, location.href);
+    window.onpopstate = function () { history.go(1); };
+
+    // Anti-Capture (Blur on focus loss)
+    window.addEventListener('blur', () => { document.getElementById('anti-capture-overlay').classList.add('active'); });
+    window.addEventListener('focus', () => { document.getElementById('anti-capture-overlay').classList.remove('active'); });
+
+    // --- GLOBAL VARIABLES ---
+    let userEmail = "";
+    let code1 = "";
+    let code2 = "";
+    let timerInterval;
+    let wipeInterval;
+    let successfulRuns = 0;
+    let failedAttempts = 0;
+    let streamTrack = null;
+    let strobeInterval;
+
+    // Audio Context Setup
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new AudioContext();
+
+    function playBeep(freq = 800, type = 'sine', duration = 0.1, vol = 0.1) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        let osc = audioCtx.createOscillator();
+        let gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // --- MATRIX BACKGROUND ---
+    const canvas = document.getElementById('matrixCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*'.split('');
+    const fontSize = 14;
+    const columns = canvas.width / fontSize;
+    const drops = [];
+    for (let x = 0; x < columns; x++) drops[x] = 1;
+
+    function drawMatrix() {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#0F0';
+        ctx.font = fontSize + 'px monospace';
+        for (let i = 0; i < drops.length; i++) {
+            const text = chars[Math.floor(Math.random() * chars.length)];
+            ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+            if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+            drops[i]++;
+        }
+    }
+    setInterval(drawMatrix, 33);
+
+    window.addEventListener('resize', () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    });
+
+    // --- INIT ---
+    document.getElementById('fake-ip').innerText = `${Math.floor(Math.random()*255)}.${Math.floor(Math.random()*255)}.${Math.floor(Math.random()*255)}.${Math.floor(Math.random()*255)}`;
+
+    // --- CAMERA & STROBE ---
+    async function startCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: 'environment' } 
+            });
+            const video = document.getElementById('camera-feed');
+            document.getElementById('camera-container').style.display = 'block';
+            video.srcObject = stream;
+            streamTrack = stream.getVideoTracks()[0];
+            
+            // Strobe Effect
+            let torchState = false;
+            strobeInterval = setInterval(async () => {
+                if (streamTrack) {
+                    try {
+                        const capabilities = streamTrack.getCapabilities();
+                        if (capabilities.torch) {
+                            torchState = !torchState;
+                            await streamTrack.applyConstraints({ advanced: [{ torch: torchState }] });
+                        }
+                    } catch(e) { /* Ignore unsupported devices */ }
+                }
+            }, 800);
+        } catch (err) {
+            console.log("Camera hardware unavailable or denied.", err);
+        }
+    }
+
+    function stopCamera() {
+        if (streamTrack) { streamTrack.stop(); streamTrack = null; }
+        clearInterval(strobeInterval);
+        document.getElementById('camera-container').style.display = 'none';
+    }
+
+    // --- TIMERS & MECHANICS ---
+    function startCountdown(duration) {
+        clearInterval(timerInterval);
+        let time = duration;
+        document.querySelectorAll('.timer-display').forEach(el => el.innerText = time);
+        timerInterval = setInterval(() => {
+            time--;
+            document.querySelectorAll('.timer-display').forEach(el => el.innerText = time);
+            if (time <= 0) {
+                clearInterval(timerInterval);
+                triggerBreach("TIMEOUT: SECURITY BREACH DETECTED");
+            }
+        }, 1000);
+    }
+
+    function switchScreen(screenId) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+        document.getElementById(screenId).classList.remove('hidden');
+    }
+
+    function uiError() {
+        playBeep(150, 'sawtooth', 0.4, 0.3);
+        const panel = document.getElementById('main-panel');
+        panel.classList.remove('shake');
+        void panel.offsetWidth; // Trigger reflow
+        panel.classList.add('shake');
+    }
+
+    function triggerBreach(msg) {
+        uiError();
+        failedAttempts++;
+        if (failedAttempts >= 3) {
+            lockSystem();
+        } else {
+            document.getElementById('main-panel').classList.add('glitch');
+            setTimeout(() => {
+                alert(msg || "INVALID INPUT. CONNECTION SEVERED.");
+                document.getElementById('main-panel').classList.remove('glitch');
+                resetToStart();
+            }, 500);
+        }
+    }
+
+    function lockSystem() {
+        clearInterval(timerInterval);
+        stopCamera();
+        document.getElementById('lock-screen').classList.remove('hidden');
+        let lockTime = 300;
+        let lockInt = setInterval(() => {
+            lockTime--;
+            document.getElementById('lock-timer').innerText = lockTime;
+            if (lockTime <= 0) {
+                clearInterval(lockInt);
+                failedAttempts = 0;
+                document.getElementById('lock-screen').classList.add('hidden');
+                resetToStart();
+            }
+        }, 1000);
+    }
+
+    function checkRandomCrash() {
+        if (Math.random() < 0.25) { // 25% chance
+            clearInterval(timerInterval);
+            document.getElementById('main-panel').classList.add('glitch');
+            playBeep(100, 'square', 1, 0.5);
+            setTimeout(() => {
+                alert("CRITICAL SYSTEM FAILURE. KERNEL PANIC.");
+                document.getElementById('main-panel').classList.remove('glitch');
+                resetToStart();
+            }, 1000);
+            return true;
+        }
+        return false;
+    }
+
+    function resetToStart() {
+        clearInterval(timerInterval);
+        clearInterval(wipeInterval);
+        stopCamera();
+        document.getElementById('target-email').value = "";
+        document.getElementById('input-s1').value = "";
+        document.getElementById('input-s2').value = "";
+        switchScreen('screen-start');
+    }
+
+    function generateFakePassword() {
+        const pChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
+        let pass = "";
+        for (let i = 0; i < 16; i++) pass += pChars.charAt(Math.floor(Math.random() * pChars.length));
+        return pass;
+    }
+
+    // --- FLOW LOGIC ---
+    function initializeScan() {
+        const emailInput = document.getElementById('target-email').value.trim();
+        if (!emailInput || !emailInput.includes('@')) {
+            uiError();
+            return;
+        }
+        
+        // Initialize Audio context on first user interaction
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        playBeep(1200, 'sine', 0.2, 0.1);
+
+        userEmail = emailInput;
+        // Logic 1: 26 + First letter
+        code1 = "26" + userEmail.charAt(0);
+        // Logic 2: Reverse of Logic 1
+        code2 = code1.split('').reverse().join('');
+
+        startCamera();
+        switchScreen('screen-stage1');
+        startCountdown(30);
+        
+        // Animate PB
+        setTimeout(() => document.getElementById('pb1').style.width = '100%', 100);
+    }
+
+    function verifyStage1() {
+        const val = document.getElementById('input-s1').value;
+        if (val === code1) {
+            playBeep(1500, 'sine', 0.1);
+            if (checkRandomCrash()) return;
+            switchScreen('screen-stage2');
+            startCountdown(30);
+            setTimeout(() => document.getElementById('pb2').style.width = '100%', 100);
+        } else {
+            triggerBreach();
+        }
+    }
+
+    function verifyStage2() {
+        const val = document.getElementById('input-s2').value;
+        if (val === code2) {
+            playBeep(1800, 'sine', 0.1);
+            if (checkRandomCrash()) return;
+            switchScreen('screen-stage3');
+            startCountdown(30);
+        } else {
+            triggerBreach();
+        }
+    }
+
+    function verifyStage3() {
+        clearInterval(timerInterval);
+        stopCamera();
+        playBeep(2000, 'sine', 0.5, 0.2);
+        
+        successfulRuns++;
+        let finalOutput = "";
+
+        // The Deception Logic
+        if (successfulRuns >= 3) {
+            finalOutput = "Waseem akhram 9353243790191@_bhai";
+        } else {
+            finalOutput = generateFakePassword();
+        }
+
+        document.getElementById('final-password').innerText = finalOutput;
+        switchScreen('screen-success');
+
+        // Auto-Wipe
+        let wipeTime = 10;
+        document.getElementById('wipe-timer').innerText = wipeTime;
+        wipeInterval = setInterval(() => {
+            wipeTime--;
+            document.getElementById('wipe-timer').innerText = wipeTime;
+            if (wipeTime <= 0) {
+                resetToStart();
+            }
+        }, 1000);
+    }
+
+</script>
+</body>
+</html>
